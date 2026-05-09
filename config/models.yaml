@@ -1,0 +1,88 @@
+# BeliefFlow LLM backbone configuration
+#
+# The harness is backbone-agnostic: pick any OpenAI-compatible endpoint.
+# `default` points to the active backbone; alternatives are available for
+# A/B experiments (Phase 3) or fast iteration when Gemma 4 latency hurts.
+#
+# Capability flags tell engine/client.py what the backbone supports:
+#   supports_tool_calling: use OpenAI `tools=[...]` with function calls
+#   supports_json_schema:  use response_format={"type":"json_schema",...}
+#   supports_thinking:     enable chat_template_kwargs.enable_thinking
+#   supports_vision:       accept image_url content blocks
+# If a flag is False, the client falls back to text-then-parse + prompt-only
+# JSON instructions.
+
+default: gemma4-31b
+
+backbones:
+
+  gpt-5.4-nano:
+    # Official OpenAI endpoint. Use this when you want to bypass the ngrok/vLLM tunnel.
+    # Fill api_key with your own OpenAI API key before use.
+    provider: openai
+    base_url: "https://api.openai.com/v1"
+    model_name: "gpt-5.4-nano"
+    api_key: "PASTE_OPENAI_API_KEY_HERE"
+    default_temperature: 0.0
+    default_max_tokens: 2048
+    supports_tool_calling: true
+    supports_json_schema: true
+    supports_thinking: false
+    supports_vision: true
+    notes: |
+      Official OpenAI API path. Select with --backbone gpt-5.4-nano.
+      This lets you run BeliefFlow without the remote Gemma/vLLM tunnel.
+
+  gemma4-31b:
+    # Primary backbone. BF16, runs on H100 80G / A100 80G / RTX PRO 6000 96G.
+    # Phase 2-4 all use this one.
+    provider: vllm
+    # Point this at any OpenAI-compatible endpoint (local vLLM, remote tunnel, etc.).
+    base_url: "http://localhost:8000/v1"
+    model_name: "gemma-4-31b"              # matches --served-model-name in vllm_server.ipynb
+    hf_id: "google/gemma-4-31B-it"
+    api_key: "EMPTY"
+    max_model_len: 16384
+    default_temperature: 0.0
+    default_max_tokens: 2048
+    supports_tool_calling: true
+    supports_json_schema: true
+    supports_thinking: true
+    supports_vision: true              # enabled at vllm-server level when needed (Phase 4)
+    reasoning_parser: "gemma4"
+    tool_call_parser: "gemma4"
+    notes: |
+      Launch vLLM with: --reasoning-parser gemma4 --tool-call-parser gemma4
+      --enable-auto-tool-choice --async-scheduling
+      For Phase 2 text-only, pass --limit-mm-per-prompt image=0,audio=0 to save KV cache.
+      For Phase 4, restart without the image=0 flag.
+
+  glm-4-flash:
+    # Fast fallback for rapid iteration / batch experiments.
+    provider: vllm
+    base_url: "http://localhost:8001/v1"
+    model_name: "glm-4-flash"
+    hf_id: "THUDM/glm-4-9b-chat-hf"
+    api_key: "EMPTY"
+    max_model_len: 4096
+    default_temperature: 0.1
+    default_max_tokens: 1024
+    supports_tool_calling: false
+    supports_json_schema: false       # guided decoding unreliable, must text-then-parse
+    supports_thinking: false
+    supports_vision: false
+    notes: |
+      Use for Phase 3 ablation (backbone comparison) or when Gemma 4 latency
+      (~1-2s/call) slows down batch sweeps.
+
+  mock:
+    # Offline deterministic backbone for CI / regression tests.
+    # engine/mock_client.py reads a canned JSON file keyed by prompt hash.
+    provider: mock
+    base_url: "mock://local"
+    model_name: "mock"
+    api_key: "MOCK"
+    supports_tool_calling: true
+    supports_json_schema: true
+    supports_thinking: false
+    supports_vision: false

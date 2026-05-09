@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+Theory-of-Space/
+traces/
+benchmarks/
+.env
+.env.*
+docs/internal/
